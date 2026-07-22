@@ -23,7 +23,7 @@ log = logging.getLogger("scheduler")
 async def _deliver(bot: Bot, db: Database, cfg: Config, row) -> None:
     message = cfg.funnel.by_key(row["message_key"])
     if message is None:
-        # ключ выпилили из конфига между запусками — молча закрываем задачу
+        # ключ выпилили из конфига между запусками, молча закрываем задачу
         await db.mark_attempt_failed(row["id"], "нет такого key в config.yaml",
                                      max_attempts=1)
         return

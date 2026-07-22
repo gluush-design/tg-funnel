@@ -1,6 +1,6 @@
 """SQLite-слой: пользователи, события, очередь отложенных сообщений.
 
-Время везде — unix seconds (INTEGER, UTC). Никаких таймзонных сюрпризов
+Время везде в unix seconds (INTEGER, UTC). Никаких таймзонных сюрпризов
 между ботом, воркером и дашбордом.
 """
 
@@ -145,7 +145,7 @@ class Database:
         return cur.rowcount
 
     async def schedule(self, tg_id: int, items: Iterable[tuple[str, int]]) -> None:
-        """items: (message_key, delay_seconds) — задержка от текущего момента."""
+        """items: (message_key, delay_seconds), задержка от текущего момента."""
         ts = now()
         await self.conn.executemany(
             """INSERT INTO outbox (tg_id, message_key, due_at, created_at)

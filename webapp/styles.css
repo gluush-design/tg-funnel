@@ -98,8 +98,11 @@ h2 { font-size: 13px; margin: 0 0 12px; text-transform: uppercase; letter-spacin
 .dot-a { background: var(--accent); }
 .dot-b { background: var(--ok); }
 
-/* таблицы */
+/* таблицы: узкий экран прокручивает саму таблицу, страница не едет вбок */
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th, .table td { white-space: nowrap; }
+.table td:first-child, .table th:first-child { white-space: normal; min-width: 120px; }
 .table th {
   text-align: left; font-weight: 500; color: var(--muted);
   font-size: 11px; text-transform: uppercase; letter-spacing: .05em;

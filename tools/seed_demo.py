@@ -32,7 +32,7 @@ async def seed(users: int, wipe: bool) -> None:
     try:
         cfg = load_config()  # берём DB_PATH из .env
     except RuntimeError:
-        cfg = load_config(with_settings=False)  # без токена — дефолтный funnel.db
+        cfg = load_config(with_settings=False)  # без токена берём дефолтный funnel.db
     db = Database(cfg.settings.db_path)
     await db.connect()
 

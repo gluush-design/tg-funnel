@@ -33,7 +33,7 @@ const plural = (n, one, few, many) => {
 };
 
 function humanDuration(seconds) {
-  if (!seconds) return "—";
+  if (!seconds) return "нет данных";
   if (seconds < 60) return `${seconds} с`;
   const m = Math.floor(seconds / 60);
   if (m < 60) return `${m} ${plural(m, "минута", "минуты", "минут")}`;
@@ -176,7 +176,7 @@ function renderFeed(events) {
         } catch (_) {}
         const who = e.first_name || e.username || e.tg_id;
         return `<li><span class="t">${clock(e.created_at)}</span>
-          <span class="e">${escapeHtml(who)} — ${EVENT_LABELS[e.type] || escapeHtml(e.type)}${extra}</span></li>`;
+          <span class="e">${escapeHtml(who)} · ${EVENT_LABELS[e.type] || escapeHtml(e.type)}${extra}</span></li>`;
       })
       .join("") || `<li class="empty">Событий пока нет</li>`;
 }
