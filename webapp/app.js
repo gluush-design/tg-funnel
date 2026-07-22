@@ -82,8 +82,10 @@ function renderFunnel(data) {
     { label: "Оставили телефон", n: t.phones },
   ];
   for (const m of cfg.messages) {
-    const stat = data.messages[m.key] || { sent: 0 };
-    steps.push({ label: `Получили «${m.key}»`, n: stat.sent, drop: true });
+    const stat = data.messages[m.key] || {};
+    // именно уникальные получатели: повторный проход воронки шлёт сообщение
+    // заново, и шаг воронки перестал бы сходиться с числом регистраций
+    steps.push({ label: `Получили «${m.key}»`, n: stat.users ?? 0, drop: true });
   }
   const base = Math.max(1, steps[0].n);
   $("funnel").innerHTML = steps

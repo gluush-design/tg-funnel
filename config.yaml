@@ -71,3 +71,4 @@ dashboard:
   title: "Воронка регистраций"
   refresh_seconds: 15
   history_days: 14
+  cache_seconds: 3     # сколько живёт посчитанная статистика, защита от стада зрителей

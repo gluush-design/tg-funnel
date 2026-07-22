@@ -49,8 +49,12 @@ async def _deliver(bot: Bot, db: Database, cfg: Config, row) -> None:
 async def run_scheduler(bot: Bot, db: Database, cfg: Config, stop: asyncio.Event) -> None:
     log.info("scheduler запущен, тик %.1f c", cfg.scheduler.tick_seconds)
     while not stop.is_set():
+        backlog = False
         try:
             due = await db.take_due(cfg.scheduler.batch_size)
+            # Полная пачка означает, что очередь длиннее батча: досыпать секунду
+            # перед следующим заходом значит растянуть разбор завала на минуты.
+            backlog = len(due) >= cfg.scheduler.batch_size
             for row in due:
                 try:
                     await _deliver(bot, db, cfg, row)
@@ -64,7 +68,11 @@ async def run_scheduler(bot: Bot, db: Database, cfg: Config, stop: asyncio.Event
                                            {"key": row["message_key"], "error": repr(exc)})
         except Exception:  # noqa: BLE001 - воркер не должен умирать
             log.exception("тик планировщика упал")
+            backlog = False
 
+        if backlog:
+            await asyncio.sleep(0)  # уступаем луп и сразу берём следующую пачку
+            continue
         try:
             await asyncio.wait_for(stop.wait(), timeout=cfg.scheduler.tick_seconds)
         except asyncio.TimeoutError:

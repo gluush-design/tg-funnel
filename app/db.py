@@ -48,6 +48,12 @@ CREATE TABLE IF NOT EXISTS outbox (
     error       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_due ON outbox(status, due_at);
+CREATE INDEX IF NOT EXISTS idx_outbox_key ON outbox(message_key, status);
+
+-- Дашборд считает регистрации по дням и за сутки, без этих индексов
+-- каждый пересчёт превращается в полный скан users.
+CREATE INDEX IF NOT EXISTS idx_users_started ON users(started_at);
+CREATE INDEX IF NOT EXISTS idx_users_phone   ON users(phone_at);
 """
 
 # Типы событий, на которых держится вся статистика
@@ -64,9 +70,17 @@ def now() -> int:
 
 
 class Database:
+    """Два соединения: через одно пишет бот, через второе читает дашборд.
+
+    В WAL-режиме читатель не блокирует писателя, но одно соединение
+    сериализует всё подряд, и тяжёлый пересчёт статистики начинает
+    придерживать ответы бота. Поэтому агрегаты живут на своём соединении.
+    """
+
     def __init__(self, path: Path):
         self.path = Path(path)
         self._conn: aiosqlite.Connection | None = None
+        self._read_conn: aiosqlite.Connection | None = None
 
     @property
     def conn(self) -> aiosqlite.Connection:
@@ -74,19 +88,37 @@ class Database:
             raise RuntimeError("Database.connect() не вызывался")
         return self._conn
 
+    @property
+    def read_conn(self) -> aiosqlite.Connection:
+        return self._read_conn or self.conn
+
+    async def _tune(self, conn: aiosqlite.Connection) -> None:
+        await conn.execute("PRAGMA journal_mode=WAL")
+        # NORMAL вместо FULL: в WAL это рекомендованный режим, fsync не на каждый
+        # коммит. Риск ограничен потерей последних транзакций при падении ОС,
+        # база не бьётся. Дало основной прирост на записи.
+        await conn.execute("PRAGMA synchronous=NORMAL")
+        await conn.execute("PRAGMA busy_timeout=5000")
+        await conn.execute("PRAGMA foreign_keys=ON")
+
     async def connect(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = await aiosqlite.connect(self.path)
         self._conn.row_factory = aiosqlite.Row
-        await self._conn.execute("PRAGMA journal_mode=WAL")
-        await self._conn.execute("PRAGMA foreign_keys=ON")
+        await self._tune(self._conn)
         await self._conn.executescript(SCHEMA)
         await self._conn.commit()
 
+        self._read_conn = await aiosqlite.connect(self.path)
+        self._read_conn.row_factory = aiosqlite.Row
+        await self._tune(self._read_conn)
+
     async def close(self) -> None:
-        if self._conn is not None:
-            await self._conn.close()
-            self._conn = None
+        for attr in ("_read_conn", "_conn"):
+            conn = getattr(self, attr)
+            if conn is not None:
+                await conn.close()
+                setattr(self, attr, None)
 
     # ------------------------------------------------------------------ users
 
@@ -197,7 +229,7 @@ class Database:
     # ------------------------------------------------------------------ stats
 
     async def _scalar(self, sql: str, args: tuple = ()) -> int:
-        cur = await self.conn.execute(sql, args)
+        cur = await self.read_conn.execute(sql, args)
         row = await cur.fetchone()
         return int(row[0]) if row and row[0] is not None else 0
 
@@ -221,28 +253,30 @@ class Database:
             "SELECT CAST(AVG(phone_at - started_at) AS INTEGER) FROM users WHERE phone_at IS NOT NULL"
         )
 
-        # разбивка очереди по ключам сообщений
-        cur = await self.conn.execute(
-            """SELECT message_key, status, COUNT(*) AS n
+        # Разбивка очереди по ключам. Отдельно считаем уникальных получателей:
+        # повторный проход воронки шлёт сообщение второй раз, и без DISTINCT
+        # шаг воронки раздувается выше числа зарегистрировавшихся.
+        cur = await self.read_conn.execute(
+            """SELECT message_key, status, COUNT(*) AS n,
+                      COUNT(DISTINCT tg_id) AS people
                FROM outbox GROUP BY message_key, status"""
         )
-        per_key: dict[str, dict[str, int]] = {
-            key: {"sent": 0, "pending": 0, "failed": 0, "cancelled": 0} for key in message_keys
-        }
+        empty = {"sent": 0, "pending": 0, "failed": 0, "cancelled": 0, "users": 0}
+        per_key: dict[str, dict[str, int]] = {key: dict(empty) for key in message_keys}
         for row in await cur.fetchall():
-            bucket = per_key.setdefault(
-                row["message_key"], {"sent": 0, "pending": 0, "failed": 0, "cancelled": 0}
-            )
+            bucket = per_key.setdefault(row["message_key"], dict(empty))
             bucket[row["status"]] = row["n"]
+            if row["status"] == "sent":
+                bucket["users"] = row["people"]
 
         # регистрации по дням
-        cur = await self.conn.execute(
+        cur = await self.read_conn.execute(
             """SELECT date(started_at, 'unixepoch') AS d, COUNT(*) AS n
                FROM users WHERE started_at >= ? GROUP BY d ORDER BY d""",
             (now() - history_days * 86400,),
         )
         starts_by_day = {row["d"]: row["n"] for row in await cur.fetchall()}
-        cur = await self.conn.execute(
+        cur = await self.read_conn.execute(
             """SELECT date(phone_at, 'unixepoch') AS d, COUNT(*) AS n
                FROM users WHERE phone_at >= ? GROUP BY d ORDER BY d""",
             (now() - history_days * 86400,),
@@ -250,14 +284,14 @@ class Database:
         phones_by_day = {row["d"]: row["n"] for row in await cur.fetchall()}
 
         # последние пользователи
-        cur = await self.conn.execute(
+        cur = await self.read_conn.execute(
             """SELECT tg_id, username, first_name, phone, started_at, phone_at
                FROM users ORDER BY started_at DESC LIMIT 20"""
         )
         recent_users = [dict(row) for row in await cur.fetchall()]
 
         # лента событий
-        cur = await self.conn.execute(
+        cur = await self.read_conn.execute(
             """SELECT e.type, e.payload, e.created_at, e.tg_id,
                       u.username, u.first_name
                FROM events e LEFT JOIN users u ON u.tg_id = e.tg_id

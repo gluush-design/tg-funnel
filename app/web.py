@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from pathlib import Path
+from typing import Any, Awaitable, Callable
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
@@ -18,8 +21,43 @@ log = logging.getLogger("web")
 WEBAPP_DIR = Path(__file__).resolve().parent.parent / "webapp"
 
 
+class StatsCache:
+    """Короткий кеш пересчёта статистики.
+
+    Дашборд у каждого зрителя обновляется по таймеру, и на большой базе
+    пересчёт стоит сотни миллисекунд. Кеш держит результат несколько секунд
+    и склеивает одновременные запросы в один поход в базу.
+    """
+
+    def __init__(self, ttl: float):
+        self.ttl = ttl
+        self.hits = 0
+        self.misses = 0
+        self._lock = asyncio.Lock()
+        self._data: dict[str, Any] | None = None
+        self._at = 0.0
+
+    def _fresh(self) -> bool:
+        return self._data is not None and time.monotonic() - self._at < self.ttl
+
+    async def get(self, compute: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
+        if self._fresh():
+            self.hits += 1
+            return self._data  # type: ignore[return-value]
+        async with self._lock:
+            if self._fresh():  # посчитали, пока мы ждали замок
+                self.hits += 1
+                return self._data  # type: ignore[return-value]
+            self.misses += 1
+            self._data = await compute()
+            self._at = time.monotonic()
+            return self._data
+
+
 def create_app(db: Database, cfg: Config) -> FastAPI:
     app = FastAPI(title="TG funnel dashboard", docs_url="/api/docs", redoc_url=None)
+    cache = StatsCache(cfg.dashboard.cache_seconds)
+    app.state.stats_cache = cache
 
     async def current_user(
         x_telegram_init_data: str | None = Header(default=None),
@@ -44,7 +82,10 @@ def create_app(db: Database, cfg: Config) -> FastAPI:
 
     @app.get("/health")
     async def health() -> dict:
-        return {"ok": True}
+        return {
+            "ok": True,
+            "stats_cache": {"hits": cache.hits, "misses": cache.misses, "ttl": cache.ttl},
+        }
 
     @app.get("/api/config")
     async def api_config() -> dict:
@@ -61,12 +102,11 @@ def create_app(db: Database, cfg: Config) -> FastAPI:
 
     @app.get("/api/stats")
     async def api_stats(user: dict | None = Depends(current_user)) -> JSONResponse:
-        data = await db.stats(
+        data = await cache.get(lambda: db.stats(
             history_days=cfg.dashboard.history_days,
             message_keys=[m.key for m in cfg.funnel.messages],
-        )
-        data["viewer"] = user
-        return JSONResponse(data)
+        ))
+        return JSONResponse({**data, "viewer": user})
 
     @app.post("/api/track/open")
     async def api_track_open(user: dict | None = Depends(current_user)) -> dict:

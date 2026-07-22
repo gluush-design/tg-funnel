@@ -60,6 +60,7 @@ class DashboardSettings:
     title: str
     refresh_seconds: int
     history_days: int
+    cache_seconds: float
 
 
 @dataclass(frozen=True)
@@ -187,6 +188,7 @@ def load_config(path: Path | None = None, *, with_settings: bool = True) -> Conf
         title=dash_raw.get("title", "Воронка регистраций"),
         refresh_seconds=int(dash_raw.get("refresh_seconds", 15)),
         history_days=int(dash_raw.get("history_days", 14)),
+        cache_seconds=float(dash_raw.get("cache_seconds", 3)),
     )
 
     settings = load_settings() if with_settings else Settings(
