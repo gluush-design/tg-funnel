@@ -73,6 +73,7 @@ class Settings:
     web_port: int
     public_url: str
     webapp_dev_mode: bool
+    proxy: str = ""
     admin_ids: set[int] = field(default_factory=set)
 
     @property
@@ -107,6 +108,20 @@ def _parse_admin_ids(raw: str) -> set[int]:
     return ids
 
 
+def _resolve_proxy() -> str:
+    """Прокси до Telegram API.
+
+    aiohttp, в отличие от urllib, не смотрит в HTTP_PROXY сам, поэтому адрес
+    приходится доставать руками и отдавать сессии явно. Пригодится там, где
+    api.telegram.org закрыт напрямую.
+    """
+    for name in ("TELEGRAM_PROXY", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+        value = os.getenv(name, "").strip()
+        if value:
+            return value
+    return ""
+
+
 def _resolve_db_path(raw: str) -> Path:
     """Относительный DB_PATH считаем от корня проекта, а не от текущей папки."""
     path = Path(raw).expanduser()
@@ -127,6 +142,7 @@ def load_settings() -> Settings:
         web_port=int(os.getenv("WEB_PORT", "8080")),
         public_url=os.getenv("PUBLIC_URL", "").strip(),
         webapp_dev_mode=os.getenv("WEBAPP_DEV_MODE", "1") == "1",
+        proxy=_resolve_proxy(),
         admin_ids=_parse_admin_ids(os.getenv("ADMIN_IDS", "")),
     )
 

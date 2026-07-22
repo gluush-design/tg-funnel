@@ -25,6 +25,10 @@ log = logging.getLogger("main")
 
 
 def setup_logging(level: str = "INFO") -> None:
+    # Консоль Windows по умолчанию не в UTF-8, и русский лог превращается в кашу
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     logging.basicConfig(
         level=level,
         format="%(asctime)s %(levelname)-7s %(name)-9s %(message)s",

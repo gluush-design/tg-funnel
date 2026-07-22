@@ -1,4 +1,5 @@
 aiogram==3.15.0
+aiohttp-socks==0.10.1   # нужен, только если до Telegram ходим через прокси
 aiosqlite==0.20.0
 fastapi==0.115.6
 uvicorn[standard]==0.34.0

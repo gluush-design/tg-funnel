@@ -164,5 +164,13 @@ def build_dispatcher(db: Database, cfg: Config) -> Dispatcher:
 
 def build_bot(cfg: Config) -> Bot:
     from aiogram.client.default import DefaultBotProperties
+    from aiogram.client.session.aiohttp import AiohttpSession
 
-    return Bot(cfg.settings.bot_token, default=DefaultBotProperties(parse_mode="HTML"))
+    session = AiohttpSession(proxy=cfg.settings.proxy) if cfg.settings.proxy else None
+    if cfg.settings.proxy:
+        log.info("Telegram API через прокси %s", cfg.settings.proxy)
+    return Bot(
+        cfg.settings.bot_token,
+        session=session,
+        default=DefaultBotProperties(parse_mode="HTML"),
+    )
