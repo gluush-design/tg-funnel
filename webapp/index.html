@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Воронка регистраций</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="head">
+    <div>
+      <h1 id="title">Воронка регистраций</h1>
+      <p class="sub" id="subtitle">загружаем статистику…</p>
+    </div>
+    <button id="refresh" class="ghost" type="button" title="Обновить">↻</button>
+  </header>
+
+  <section class="cards" id="cards"></section>
+
+  <section class="panel">
+    <h2>Воронка</h2>
+    <div id="funnel" class="funnel"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Регистрации по дням</h2>
+    <div id="chart" class="chart"></div>
+    <div class="legend">
+      <span><i class="dot dot-a"></i>стартов</span>
+      <span><i class="dot dot-b"></i>телефонов</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Отложенные сообщения</h2>
+    <table class="table" id="messages">
+      <thead>
+        <tr><th>Сообщение</th><th>Задержка</th><th>Отправлено</th><th>В очереди</th><th>Ошибок</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>Последние пользователи</h2>
+    <table class="table" id="users">
+      <thead>
+        <tr><th>Пользователь</th><th>Телефон</th><th>Пришёл</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>Лента событий</h2>
+    <ul class="feed" id="feed"></ul>
+  </section>
+
+  <footer class="foot">
+    <span id="stamp"></span>
+    <span id="mode" class="badge"></span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

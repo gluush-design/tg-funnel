@@ -1,0 +1,11 @@
+aiogram==3.15.0
+aiosqlite==0.20.0
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+PyYAML==6.0.2
+python-dotenv==1.0.1
+
+# для тестов
+pytest==8.3.4
+pytest-asyncio==0.25.0
+httpx==0.28.1
