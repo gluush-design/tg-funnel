@@ -157,14 +157,16 @@ function renderUsers(users) {
     rows.join("") || `<tr><td colspan="3" class="empty">Пока никто не запускал бота</td></tr>`;
 }
 
+// Формулировки без рода: в ленте рядом стоит имя, и «получил» на женском
+// имени читается некрасиво
 const EVENT_LABELS = {
-  start: "нажал /start",
-  phone_shared: "оставил телефон",
-  phone_declined: "пропустил телефон",
-  message_sent: "получил сообщение",
+  start: "запуск бота",
+  phone_shared: "телефон получен",
+  phone_declined: "телефон пропущен",
+  message_sent: "сообщение доставлено",
   message_failed: "сообщение не ушло",
-  webapp_open: "открыл дашборд",
-  dashboard_command: "запросил дашборд",
+  webapp_open: "дашборд открыт",
+  dashboard_command: "запрос дашборда",
 };
 
 function renderFeed(events) {
